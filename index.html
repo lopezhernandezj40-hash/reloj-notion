@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>iOS StandBy Clock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Cambia a #000000 si deseas negro puro */
+      --canvas-bg: #191919;
+      /* Tonos fieles a la imagen de referencia */
+      --color-deep-blue: #0066C0;
+      --color-bright-blue: #58B4FF;
+      --clock-size: clamp(6rem, 30vw, 19rem);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--canvas-bg);
+      font-family: "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+      display: grid;
+      place-items: center;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .standby-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .clock-display {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--clock-size);
+      font-weight: 900;
+      line-height: 0.85;
+      font-variant-numeric: tabular-nums;
+      isolation: isolate;
+      letter-spacing: -0.02em;
+    }
+
+    .digit-group {
+      display: flex;
+      align-items: center;
+    }
+
+    .digit {
+      display: inline-block;
+      mix-blend-mode: screen;
+      transform-origin: center center;
+      will-change: transform;
+      /* Suaviza y redondea ligeramente los trazos para igualar el grosor de SF Pro Rounded */
+      -webkit-text-stroke: 0.018em currentColor;
+    }
+
+    .digit.deep {
+      color: var(--color-deep-blue);
+    }
+
+    .digit.bright {
+      color: var(--color-bright-blue);
+    }
+
+    /* Superposición profunda igual a la referencia */
+    .pair-second {
+      margin-left: -0.145em;
+    }
+
+    /* Separación entre horas y minutos para alojar los dos puntos */
+    .group-minutes {
+      margin-left: -0.015em;
+    }
+
+    /* Dos puntos centrales grandes con volumen esférico suave */
+    .colon {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) rotate(4deg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.16em;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .dot {
+      width: 0.21em;
+      height: 0.21em;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #FFFFFF 0%, #EEF4FA 55%, #C9D6E3 100%);
+      box-shadow:
+        0 0.03em 0.1em rgba(0, 0, 0, 0.45),
+        inset -0.02em -0.02em 0.05em rgba(150, 175, 205, 0.35);
+    }
+
+    /* Animación suave al cambiar un dígito */
+    @keyframes digitPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .pop {
+      animation: digitPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Indicador secundario opcional (AM/PM + día)
+       Para ocultarlo y dejar solo el reloj puro, descomenta la línea: display: none; */
+    .secondary-bar {
+      /* display: none; */
+      margin-top: clamp(0.6rem, 2.2vh, 1.5rem);
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: clamp(0.75rem, 2vw, 1.05rem);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(232, 241, 250, 0.4);
+    }
+
+    .secondary-bar .separator {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background-color: rgba(232, 241, 250, 0.28);
+    }
+  </style>
+</head>
+<body>
+  <main class="standby-wrapper" aria-label="Reloj digital">
+    <div class="clock-display" id="clock">
+      <div class="digit-group group-hours">
+        <span class="digit deep" id="h1">1</span>
+        <span class="digit bright pair-second" id="h2">0</span>
+      </div>
+
+      <div class="colon" aria-hidden="true">
+        <span class="dot"></span>
+        <span class="dot"></span>
+      </div>
+
+      <div class="digit-group group-minutes">
+        <span class="digit deep" id="m1">3</span>
+        <span class="digit bright pair-second" id="m2">4</span>
+      </div>
+    </div>
+
+    <div class="secondary-bar" id="secondary-bar">
+      <span id="ampm">AM</span>
+      <span class="separator" id="sep"></span>
+      <span id="weekday">JUEVES</span>
+    </div>
+  </main>
+
+  <script>
+    // Cambia a true si prefieres formato de 24 horas
+    const USE_24_HOUR_FORMAT = false;
+
+    const elements = {
+      h1: document.getElementById('h1'),
+      h2: document.getElementById('h2'),
+      m1: document.getElementById('m1'),
+      m2: document.getElementById('m2'),
+      ampm: document.getElementById('ampm'),
+      sep: document.getElementById('sep'),
+      weekday: document.getElementById('weekday')
+    };
+
+    const previousValues = { h1: '', h2: '', m1: '', m2: '' };
+
+    function updateDigit(key, value) {
+      const el = elements[key];
+      if (previousValues[key] !== value) {
+        const shouldAnimate = previousValues[key] !== '';
+        previousValues[key] = value;
+        el.textContent = value;
+
+        if (shouldAnimate) {
+          el.classList.remove('pop');
+          void el.offsetWidth;
+          el.classList.add('pop');
+        }
+      }
+    }
+
+    function updateClock() {
+      const now = new Date();
+      let hours = now.getHours();
+      const minutes = now.getMinutes();
+      const isPM = hours >= 12;
+
+      if (!USE_24_HOUR_FORMAT) {
+        hours = hours % 12 || 12;
+        elements.ampm.textContent = isPM ? 'PM' : 'AM';
+        elements.ampm.style.display = 'inline';
+        elements.sep.style.display = 'inline-block';
+      } else {
+        elements.ampm.style.display = 'none';
+        elements.sep.style.display = 'none';
+      }
+
+      const hStr = String(hours).padStart(2, '0');
+      const mStr = String(minutes).padStart(2, '0');
+
+      updateDigit('h1', hStr[0]);
+      updateDigit('h2', hStr[1]);
+      updateDigit('m1', mStr[0]);
+      updateDigit('m2', mStr[1]);
+
+      const weekday = new Intl.DateTimeFormat('es-ES', { weekday: 'long' }).format(now);
+      elements.weekday.textContent = weekday;
+
+      const msUntilNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+      setTimeout(updateClock, Math.max(msUntilNextMinute, 50));
+    }
+
+    updateClock();
+  </script>
+</body>
+</html>
